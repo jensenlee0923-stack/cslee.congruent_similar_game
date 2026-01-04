@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Triangle Twin Hunter: Decimal Scales</title>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --accent: #2980b9;
+            --correct: #27ae60;
+            --wrong: #c0392b;
+            --bg: #ecf0f1;
+            --canvas-bg: #ffffff;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--primary);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .game-container {
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.1);
+            text-align: center;
+            max-width: 1200px;
+            width: 100%;
+        }
+
+        .header { margin-bottom: 25px; border-bottom: 2px solid #f0f0f0; padding-bottom: 15px; }
+        h1 { margin: 0; font-size: 2.2rem; color: var(--primary); }
+        .subtitle { color: #7f8c8d; font-size: 1.1rem; margin-top: 5px; }
+
+        .hud {
+            display: flex;
+            justify-content: space-between;
+            background: #f8f9fa;
+            padding: 15px 30px;
+            border-radius: 12px;
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 25px;
+            border: 1px solid #e0e0e0;
+        }
+
+        .mission-box {
+            background-color: var(--primary);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            font-size: 1.4rem;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+        }
+
+        .mission-highlight { color: #f1c40f; font-weight: 800; letter-spacing: 0.5px; }
+
+        .play-area {
+            display: flex;
+            flex-direction: column;
+            gap: 40px;
+            align-items: center;
+        }
+
+        .target-section {
+            background: #fdfdfd;
+            padding: 20px;
+            border: 3px dashed #bdc3c7;
+            border-radius: 15px;
+            display: inline-block;
+        }
+
+        .target-label {
+            font-size: 1.1rem;
+            color: #95a5a6;
+            font-weight: bold;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+        }
+
+        .options-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 30px;
+            width: 100%;
+            justify-items: center;
+        }
+
+        canvas {
+            background-color: var(--canvas-bg);
+            background-image: radial-gradient(#e0e0e0 1px, transparent 1px);
+            background-size: 20px 20px;
+            border: 1px solid #dfe6e9;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            display: block;
+        }
+
+        .option-canvas:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 12px 25px rgba(41, 128, 185, 0.2);
+            border-color: var(--accent);
+        }
+
+        .feedback-area {
+            min-height: 100px;
+            margin-top: 30px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .text-correct { color: var(--correct); font-weight: bold; font-size: 1.5rem; }
+        .text-wrong { color: var(--wrong); font-weight: bold; font-size: 1.5rem; }
+        .rule-explanation { font-size: 1.1rem; color: #57606f; margin-top: 8px; }
+
+        .btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            transition: background 0.2s;
+            display: none;
+            margin-top: 15px;
+        }
+        .btn:hover { background: #3498db; }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <div class="header">
+            <h1>Triangle Twin Hunter</h1>
+        </div>
+        
+        <div class="hud">
+            <span>Score: <span id="score">0</span></span>
+            <span>Streak: <span id="streak">0</span></span>
+        </div>
+
+        <div class="mission-box" id="missionText">Loading Mission...</div>
+
+        <div class="play-area">
+            <div class="target-section">
+                <div class="target-label">Target Triangle</div>
+                <canvas id="targetCanvas" width="340" height="300"></canvas>
+            </div>
+
+            <div class="options-grid">
+                <div><canvas id="opt0" class="option-canvas" width="320" height="280"></canvas></div>
+                <div><canvas id="opt1" class="option-canvas" width="320" height="280"></canvas></div>
+                <div><canvas id="opt2" class="option-canvas" width="320" height="280"></canvas></div>
+            </div>
+        </div>
+
+        <div class="feedback-area">
+            <div id="feedback"></div>
+            <button class="btn" id="nextBtn" onclick="initRound()">Next Round</button>
+        </div>
+    </div>
+
+<script>
+    /* --- CONFIGURATION --- */
+    const CONFIG = {
+        labelDistSide: 25,
+        labelDistAngle: 35,
+        angleArcRadius: 25,
+        padding: 40,
+        colors: {
+            line: '#2c3e50',
+            fill: 'rgba(52, 152, 219, 0.1)',
+            sideText: '#c0392b',
+            angleText: '#d35400',
+            angleArc: '#e67e22'
+        }
+    };
+
+    let state = {
+        score: 0, streak: 0,
+        targetTri: null, correctIndex: 0,
+        gameType: 'CONGRUENT', scenario: 'SSS',
+        scaleFactor: 1, isRoundActive: true,
+        globalZoom: 1
+    };
+
+    const canvasTarget = document.getElementById('targetCanvas');
+    const options = [document.getElementById('opt0'), document.getElementById('opt1'), document.getElementById('opt2')];
+    const feedbackEl = document.getElementById('feedback');
+    const nextBtn = document.getElementById('nextBtn');
+    const scoreEl = document.getElementById('score');
+    const streakEl = document.getElementById('streak');
+
+    /* --- ROBUST GEOMETRY ENGINE --- */
+    class Triangle {
+        constructor(config) {
+            this.mode = config.mode; 
+            this.rotation = config.rotation || 0;
+            
+            // Logical Integer Values
+            this.s1 = config.s1; 
+            this.s2 = config.s2; 
+            this.s3 = config.s3; 
+            this.a1 = config.a1; 
+            this.a2 = config.a2; 
+            this.a3 = config.a3; 
+
+            this.calcLocalGeometry();
+        }
+
+        calcLocalGeometry() {
+            if (this.mode === 'SSS') {
+                const cosA = (this.s2*this.s2 + this.s1*this.s1 - this.s3*this.s3) / (2*this.s2*this.s1);
+                const angleA_rad = Math.acos(cosA);
+                
+                this.pA = {x: 0, y: 0};
+                this.pB = {x: this.s1, y: 0};
+                this.pC = {x: this.s2 * Math.cos(angleA_rad), y: this.s2 * Math.sin(angleA_rad)};
+            }
+            else if (this.mode === 'SAS') {
+                const angRad = this.a3 * Math.PI/180;
+                this.pC = {x: 0, y: 0};
+                this.pA = {x: this.s2, y: 0}; 
+                this.pB = {x: this.s3 * Math.cos(angRad), y: this.s3 * Math.sin(angRad)};
+            }
+            else if (this.mode === 'ASA') {
+                const angA = this.a1 * Math.PI/180;
+                const angB = this.a2 * Math.PI/180;
+                const angC = Math.PI - angA - angB;
+                const side_b = this.s1 * Math.sin(angB) / Math.sin(angC);
+                
+                this.pA = {x: 0, y: 0};
+                this.pB = {x: this.s1, y: 0};
+                this.pC = {x: side_b * Math.cos(angA), y: side_b * Math.sin(angA)};
+            }
+        }
+
+        getRenderCoords(cw, ch, zoom) {
+            const rotate = (p) => ({
+                x: p.x * Math.cos(this.rotation) - p.y * Math.sin(this.rotation),
+                y: p.x * Math.sin(this.rotation) + p.y * Math.cos(this.rotation)
+            });
+
+            const rA = rotate(this.pA);
+            const rB = rotate(this.pB);
+            const rC = rotate(this.pC);
+
+            const xs = [rA.x, rB.x, rC.x];
+            const ys = [rA.y, rB.y, rC.y];
+            const minX = Math.min(...xs), maxX = Math.max(...xs);
+            const minY = Math.min(...ys), maxY = Math.max(...ys);
+
+            const midX = (minX + maxX) / 2;
+            const midY = (minY + maxY) / 2;
+
+            const ccx = cw / 2;
+            const ccy = ch / 2;
+
+            const transform = (p) => ({
+                x: ccx + (p.x - midX) * zoom,
+                y: ccy + (p.y - midY) * zoom
+            });
+
+            return { A: transform(rA), B: transform(rB), C: transform(rC) };
+        }
+
+        getBoundingRadius() {
+            const cx = (this.pA.x + this.pB.x + this.pC.x) / 3;
+            const cy = (this.pA.y + this.pB.y + this.pC.y) / 3;
+            const dist = (p) => Math.sqrt((p.x-cx)**2 + (p.y-cy)**2);
+            return Math.max(dist(this.pA), dist(this.pB), dist(this.pC));
+        }
+
+        draw(canvas, zoom) {
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width, h = canvas.height;
+            ctx.clearRect(0,0, w, h);
+            
+            const pts = this.getRenderCoords(w, h, zoom);
+
+            ctx.beginPath();
+            ctx.moveTo(pts.A.x, pts.A.y);
+            ctx.lineTo(pts.B.x, pts.B.y);
+            ctx.lineTo(pts.C.x, pts.C.y);
+            ctx.closePath();
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = CONFIG.colors.line;
+            ctx.fillStyle = CONFIG.colors.fill;
+            ctx.fill();
+            ctx.stroke();
+
+            const dS = CONFIG.labelDistSide;
+            
+            const drawSideLabel = (p1, p2, val) => {
+                if(val === undefined || val === null) return;
+                const mx = (p1.x + p2.x)/2, my = (p1.y + p2.y)/2;
+                const cx = (pts.A.x+pts.B.x+pts.C.x)/3;
+                const cy = (pts.A.y+pts.B.y+pts.C.y)/3;
+                let nx = mx - cx, ny = my - cy;
+                const len = Math.sqrt(nx*nx + ny*ny) || 1;
+                renderHaloText(ctx, val, mx + (nx/len)*dS, my + (ny/len)*dS, CONFIG.colors.sideText);
+            };
+
+            const drawAngleLabel = (cen, p1, p2, val) => {
+                if(val === undefined || val === null) return;
+                
+                const r = CONFIG.angleArcRadius;
+                let a1 = Math.atan2(p1.y - cen.y, p1.x - cen.x);
+                let a2 = Math.atan2(p2.y - cen.y, p2.x - cen.x);
+                let diff = a2 - a1;
+                while (diff <= -Math.PI) diff += 2*Math.PI;
+                while (diff > Math.PI) diff -= 2*Math.PI;
+                
+                ctx.beginPath();
+                ctx.arc(cen.x, cen.y, r, a1, a2, diff < 0);
+                ctx.strokeStyle = CONFIG.colors.angleArc;
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                const midAng = a1 + diff/2;
+                const tx = cen.x + Math.cos(midAng) * CONFIG.labelDistAngle;
+                const ty = cen.y + Math.sin(midAng) * CONFIG.labelDistAngle;
+                renderHaloText(ctx, val + "°", tx, ty, CONFIG.colors.angleText);
+            };
+
+            if(this.mode === 'SSS') {
+                drawSideLabel(pts.A, pts.B, this.s1); 
+                drawSideLabel(pts.C, pts.A, this.s2); 
+                drawSideLabel(pts.C, pts.B, this.s3); 
+            } 
+            else if (this.mode === 'SAS') {
+                drawSideLabel(pts.C, pts.A, this.s2);
+                drawSideLabel(pts.C, pts.B, this.s3);
+                drawAngleLabel(pts.C, pts.A, pts.B, this.a3); 
+            }
+            else if (this.mode === 'ASA') {
+                drawAngleLabel(pts.A, pts.B, pts.C, this.a1); 
+                drawSideLabel(pts.A, pts.B, this.s1); 
+                drawAngleLabel(pts.B, pts.C, pts.A, this.a2); 
+            }
+        }
+    }
+
+    function renderHaloText(ctx, text, x, y, color) {
+        ctx.font = 'bold 20px "Segoe UI", sans-serif'; 
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = 'white';
+        ctx.strokeText(text, x, y);
+        ctx.fillStyle = color;
+        ctx.fillText(text, x, y);
+        ctx.lineWidth = 1;
+    }
+
+    /* --- LOGIC --- */
+    function randInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+    
+    // NEW: Ensure we generate Even numbers so 0.5x and 1.5x scaling remains integer
+    function randEven(min, max) {
+        let n = randInt(min, max);
+        return n % 2 === 0 ? n : n + 1;
+    }
+
+    function initRound() {
+        state.isRoundActive = true;
+        feedbackEl.innerHTML = "";
+        nextBtn.style.display = "none";
+        
+        state.gameType = Math.random() > 0.5 ? 'CONGRUENT' : 'SIMILAR';
+        const scenarios = ['SSS', 'SAS', 'ASA'];
+        state.scenario = scenarios[Math.floor(Math.random() * scenarios.length)];
+
+        document.getElementById('missionText').innerHTML = 
+            `Find the triangle <span class="mission-highlight">${state.gameType}</span> to the Target.`;
+
+        let baseConfig = { mode: state.scenario, rotation: randInt(0, 360)*Math.PI/180 };
+        
+        // Base Numbers - USING EVEN NUMBERS
+        const baseMin = 14, baseMax = 24; 
+
+        if (state.scenario === 'SSS') {
+            baseConfig.s1 = randEven(baseMin, baseMax); 
+            baseConfig.s2 = randEven(baseMin, baseMax); 
+            // Ensure s3 is also even
+            const minS3 = Math.abs(baseConfig.s1 - baseConfig.s2) + 4;
+            const maxS3 = (baseConfig.s1 + baseConfig.s2) - 4;
+            baseConfig.s3 = randEven(minS3, maxS3);
+        } 
+        else if (state.scenario === 'SAS') {
+            baseConfig.s2 = randEven(baseMin, baseMax);
+            baseConfig.s3 = randEven(baseMin, baseMax);
+            baseConfig.a3 = randInt(40, 110); 
+        }
+        else if (state.scenario === 'ASA') {
+            baseConfig.a1 = randInt(40, 80);
+            baseConfig.a2 = randInt(40, 80);
+            baseConfig.s1 = randEven(baseMin, baseMax);
+        }
+
+        state.targetTri = new Triangle(baseConfig);
+
+        // CREATE CORRECT ANSWER
+        // Allowed Scales: 0.5, 1, 1.5, 2
+        let scale = 1;
+        if (state.gameType === 'SIMILAR') {
+            const scales = [0.5, 1.5, 2];
+            scale = scales[Math.floor(Math.random() * scales.length)];
+        }
+        state.scaleFactor = scale;
+
+        let correctConfig = JSON.parse(JSON.stringify(baseConfig)); 
+        correctConfig.rotation = randInt(0, 360)*Math.PI/180;
+        
+        // Apply Scale - Since base sides are even, these remain integers!
+        if(correctConfig.s1) correctConfig.s1 *= scale;
+        if(correctConfig.s2) correctConfig.s2 *= scale;
+        if(correctConfig.s3) correctConfig.s3 *= scale;
+
+        const correctTri = new Triangle(correctConfig);
+
+        // DISTRACTORS
+        const distractors = [];
+        
+        // D1: Wrong Geometry (Angle or Side Ratio)
+        let d1Config = JSON.parse(JSON.stringify(correctConfig)); 
+        d1Config.rotation = randInt(0, 360)*Math.PI/180;
+        
+        if(state.scenario === 'SSS') {
+            d1Config.s1 = Math.floor(d1Config.s1 * 1.5); 
+        } else if (state.scenario === 'SAS') {
+            d1Config.a3 = (d1Config.a3 + 30) % 150 + 20; 
+        } else {
+            d1Config.a1 = (d1Config.a1 + 30) % 150 + 20; 
+        }
+        distractors.push(new Triangle(d1Config));
+
+        // D2: Wrong Scale (Non-uniform or just bad math)
+        // We pick a scale that is DIFFERENT from the correct scale
+        let d2Config = JSON.parse(JSON.stringify(baseConfig));
+        d2Config.rotation = randInt(0, 360)*Math.PI/180;
+        
+        let wrongScale = scale === 1 ? 2 : 1; 
+        
+        if(d2Config.s1) d2Config.s1 = Math.round(d2Config.s1 * wrongScale * 0.8); // slight error
+        if(d2Config.s2) d2Config.s2 = Math.round(d2Config.s2 * wrongScale);
+        if(d2Config.s3) d2Config.s3 = Math.round(d2Config.s3 * wrongScale);
+        
+        // Fix inequality for SSS distractor
+        if(state.scenario === 'SSS') {
+            const min = Math.abs(d2Config.s1 - d2Config.s2) + 1;
+            const max = d2Config.s1 + d2Config.s2 - 1;
+            if(d2Config.s3 <= min || d2Config.s3 >= max) d2Config.s3 = Math.floor((min+max)/2);
+        }
+        
+        distractors.push(new Triangle(d2Config));
+
+        // SHUFFLE
+        const choices = [correctTri, ...distractors];
+        for (let i = choices.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [choices[i], choices[j]] = [choices[j], choices[i]];
+        }
+        state.correctIndex = choices.indexOf(correctTri);
+
+        // --- GLOBAL ZOOM CALCULATION ---
+        const allTris = [state.targetTri, ...choices];
+        let maxRad = 0;
+        allTris.forEach(t => {
+            const r = t.getBoundingRadius();
+            if(r > maxRad) maxRad = r;
+        });
+        const safeRadius = (Math.min(canvasTarget.width, canvasTarget.height) / 2) - CONFIG.padding;
+        state.globalZoom = safeRadius / maxRad;
+
+        // RENDER
+        state.targetTri.draw(canvasTarget, state.globalZoom);
+        
+        choices.forEach((tri, idx) => {
+            const newCanvas = options[idx].cloneNode(true);
+            options[idx].parentNode.replaceChild(newCanvas, options[idx]);
+            options[idx] = newCanvas;
+            tri.draw(options[idx], state.globalZoom);
+            options[idx].onclick = () => handleGuess(idx);
+        });
+    }
+
+    function handleGuess(idx) {
+        if (!state.isRoundActive) return;
+        state.isRoundActive = false;
+
+        let msg = "", detail = "";
+        if (idx === state.correctIndex) {
+            state.score += 10 + (state.streak * 2);
+            state.streak++;
+            msg = `<span class="text-correct">Correct!</span>`;
+            detail = state.gameType === 'SIMILAR' 
+                ? `Scale Factor: ${state.scaleFactor}x` 
+                : `Congruent (Scale Factor 1x)`;
+        } else {
+            state.streak = 0;
+            msg = `<span class="text-wrong">Incorrect.</span>`;
+            detail = state.gameType === 'SIMILAR' 
+                ? `Look for the scale factor (0.5x, 1.5x, or 2x).` 
+                : `For Congruent, sides must match exactly.`;
+        }
+
+        feedbackEl.innerHTML = `${msg}<br><div class="rule-explanation">${detail}</div>`;
+        scoreEl.innerText = state.score;
+        streakEl.innerText = state.streak;
+        nextBtn.style.display = "inline-block";
+    }
+
+    initRound();
+</script>
+</body>
+</html>
